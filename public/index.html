@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>L Assistant</title>
+<style>
+:root{color-scheme:dark;--bg:#080808;--panel:#121212;--line:#303030;--muted:#999;--white:#f5f5f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font:15px/1.55 Arial,sans-serif}
+header{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 max(18px,calc((100% - 1000px)/2));gap:13px}
+.logo{width:43px;height:43px;background:#f4f4f4;color:#080808;display:grid;place-items:center;font: bold 29px Georgia,serif}
+.brand{font-weight:700;letter-spacing:2px}.sub{color:var(--muted);font-size:10px;letter-spacing:1.5px}
+.status{margin-left:auto;color:#aaa;font-size:11px}
+main{max-width:1000px;margin:auto;padding:18px}
+.tabs{display:flex;gap:7px;overflow:auto;border-bottom:1px solid var(--line);padding-bottom:12px}
+.tabs button,.btn{border:1px solid var(--line);background:#151515;color:#ddd;padding:10px 14px;border-radius:7px;cursor:pointer}
+.tabs button.active,.btn.primary{background:#f1f1f1;color:#080808;border-color:#f1f1f1}
+.page{display:none}.page.active{display:block}
+.chat-layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px;margin-top:16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+#messages{height:55vh;min-height:330px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:4px}
+.msg{max-width:94%;padding:12px 14px;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.assistant{background:#1d1d1d;align-self:flex-start}.msg.user{background:#353535;align-self:flex-end}
+.composer{display:flex;gap:8px;margin-top:12px}
+input,textarea{width:100%;background:#090909;color:white;border:1px solid #444;border-radius:7px;padding:12px;font:inherit}
+textarea{min-height:110px;resize:vertical}
+button:disabled{opacity:.45;cursor:not-allowed}
+.small{font-size:12px;color:var(--muted)}
+.source{display:block;color:#ddd;margin:8px 0;overflow-wrap:anywhere}
+.section-title{font-size:13px;letter-spacing:1.4px;color:#aaa;margin:0 0 12px}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
+.item{border-bottom:1px solid var(--line);padding:10px 0;display:flex;gap:9px;align-items:center}
+.item span{flex:1;overflow-wrap:anywhere}
+.danger{background:transparent;color:#bbb;border:1px solid #444;border-radius:6px;padding:6px 9px}
+#thinking{color:#aaa;font-size:12px;min-height:18px;margin-top:6px}
+@media(max-width:720px){.chat-layout{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr;gap:10px}#messages{height:48vh}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">L</div>
+  <div><div class="brand">L ASSISTANT</div><div class="sub">DETECTIVE INTELLIGENCE SYSTEM</div></div>
+  <div class="status" id="status">SİSTEM KONTROL EDİLİYOR</div>
+</header>
+<main>
+  <nav class="tabs">
+    <button class="active" data-page="chat">SOHBET</button>
+    <button data-page="notes">NOTLAR</button>
+    <button data-page="tasks">GÖREVLER</button>
+    <button data-page="about">SİSTEM</button>
+  </nav>
+
+  <section id="chat" class="page active">
+    <div class="chat-layout">
+      <div class="box">
+        <div class="section-title">ÖZEL ARAŞTIRMA VE SOHBET</div>
+        <div id="messages" aria-live="polite">
+          <div class="msg assistant">Merhaba. Ben L Assistant. Sorularını yanıtlayabilir, gerektiğinde internette araştırma yapabilir ve bulduğum kaynakları gösterebilirim.</div>
+        </div>
+        <div id="thinking"></div>
+        <form id="chatForm" class="composer">
+          <input id="prompt" autocomplete="off" placeholder="Bir soru sor veya araştırma iste..." maxlength="6000" required>
+          <button class="btn primary" id="send" type="submit">Gönder</button>
+        </form>
+        <p class="small">Güncel bilgi isteyen sorularda yapay zekâ web aramasını kullanabilir. Kaynaklar yanıtın altında görünür.</p>
+      </div>
+      <aside class="side">
+        <div class="box">
+          <div class="section-title">GÖZLEM PANELİ</div>
+          <p class="small" id="observations">Henüz yeterli konuşma verisi yok. Gözlemler yalnızca bu oturumdaki mesajlardan çıkarılır.</p>
+        </div>
+        <div class="box">
+          <div class="section-title">OTURUM</div>
+          <div class="small">Mesaj sayısı: <b id="count">0</b></div>
+          <div class="small" style="margin-top:8px">Sesli okuma</div>
+          <button class="btn" id="speak" style="margin-top:8px;width:100%">Son yanıtı dinle</button>
+          <button class="btn" id="stop" style="margin-top:8px;width:100%">Sesi durdur</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="notes" class="page">
+    <div class="box" style="margin-top:16px">
+      <h3 class="section-title">GİZLİ NOT DEFTERİ</h3>
+      <textarea id="noteText" placeholder="Notunu yaz..."></textarea>
+      <button class="btn primary" id="saveNote" style="margin-top:9px">Notu kaydet</button>
+      <div id="noteList"></div>
+    </div>
+  </section>
+
+  <section id="tasks" class="page">
+    <div class="box" style="margin-top:16px">
+      <h3 class="section-title">GÖREV LİSTESİ</h3>
+      <form id="taskForm" class="row"><input id="taskText" placeholder="Yeni görev..." required><button class="btn primary">Ekle</button></form>
+      <div id="taskList"></div>
+    </div>
+  </section>
+
+  <section id="about" class="page">
+    <div class="box" style="margin-top:16px">
+      <h3 class="section-title">SİSTEM BİLGİSİ</h3>
+      <p>Bu uygulama gerçek OpenAI API bağlantısı kullanır. Web araştırması, Responses API içindeki web_search aracıyla yapılır.</p>
+      <p class="small">API anahtarı tarayıcıya gönderilmez; yalnızca sunucuda tutulur. Sohbet geçmişi şu örnek sürümde sayfa yenilenince sıfırlanır. Notlar ve görevler bu cihazın tarayıcı depolamasında tutulur.</p>
+      <p class="small">Model: <span id="model">sunucuya bağlanıyor</span></p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let history = [];
+let lastAnswer = "";
+let messageCount = 0;
+
+document.querySelectorAll(".tabs button").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b === button));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === button.dataset.page));
+  });
+});
+
+function addMessage(text, role, citations = []) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "msg " + role;
+  const body = document.createElement("div");
+  body.textContent = text;
+  wrapper.append(body);
+  if (citations.length) {
+    const sources = document.createElement("div");
+    sources.style.marginTop = "12px";
+    const label = document.createElement("div");
+    label.className = "small";
+    label.textContent = "KAYNAKLAR";
+    sources.append(label);
+    citations.forEach((source, index) => {
+      try {
+        const url = new URL(source.url);
+        if (!["https:", "http:"].includes(url.protocol)) return;
+        const link = document.createElement("a");
+        link.className = "source";
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = `${index + 1}. ${source.title || url.hostname}`;
+        sources.append(link);
+      } catch {}
+    });
+    wrapper.append(sources);
+  }
+  $("messages").append(wrapper);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function updateObservations() {
+  const userMessages = history.filter(m => m.role === "user").map(m => m.content);
+  const text = userMessages.join(" ").toLocaleLowerCase("tr");
+  const observations = [];
+  if (userMessages.length >= 2) observations.push("Birden fazla soru sordun; konuşma içinde konu bağlantıları oluşuyor.");
+  if (text.includes("araştır")) observations.push("İnternette araştırma yapılmasını istedin.");
+  if (text.includes("roblox")) observations.push("Roblox konusu konuşmada geçti.");
+  if (text.includes("death note")) observations.push("Death Note konusu konuşmada geçti.");
+  $("observations").textContent = observations.length ? observations.join(" ") : "Henüz yeterli konuşma verisi yok. Gözlemler yalnızca bu oturumdaki mesajlardan çıkarılır.";
+  $("count").textContent = messageCount;
+}
+
+$("chatForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const content = $("prompt").value.trim();
+  if (!content) return;
+  $("prompt").value = "";
+  addMessage(content, "user");
+  history.push({ role: "user", content });
+  messageCount++;
+  $("send").disabled = true;
+  $("thinking").textContent = "L: Soruyu inceliyorum. Gerekirse internet kaynaklarını araştırıyorum...";
+  updateObservations();
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Sunucu hatası.");
+    lastAnswer = data.answer || "Yanıt alınamadı.";
+    history.push({ role: "assistant", content: lastAnswer });
+    messageCount++;
+    addMessage(lastAnswer, "assistant", data.citations || []);
+    updateObservations();
+  } catch (error) {
+    addMessage("Bağlantı hatası: " + error.message, "assistant");
+  } finally {
+    $("thinking").textContent = "";
+    $("send").disabled = false;
+    $("prompt").focus();
+  }
+});
+
+$("speak").addEventListener("click", () => {
+  if (!lastAnswer || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(lastAnswer);
+  utterance.lang = "tr-TR";
+  utterance.rate = 0.9;
+  speechSynthesis.speak(utterance);
+});
+$("stop").addEventListener("click", () => speechSynthesis?.cancel());
+
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+let notes = load("l-assistant-notes", []);
+let tasks = load("l-assistant-tasks", []);
+
+function renderNotes() {
+  $("noteList").replaceChildren();
+  notes.forEach((note, index) => {
+    const row = document.createElement("div"); row.className = "item";
+    const text = document.createElement("span"); text.textContent = note;
+    const del = document.createElement("button"); del.className = "danger"; del.textContent = "Sil";
+    del.onclick = () => { notes.splice(index, 1); localStorage.setItem("l-assistant-notes", JSON.stringify(notes)); renderNotes(); };
+    row.append(text, del); $("noteList").append(row);
+  });
+}
+$("saveNote").onclick = () => {
+  const value = $("noteText").value.trim(); if (!value) return;
+  notes.unshift(value); localStorage.setItem("l-assistant-notes", JSON.stringify(notes));
+  $("noteText").value = ""; renderNotes();
+};
+
+function renderTasks() {
+  $("taskList").replaceChildren();
+  tasks.forEach((task, index) => {
+    const row = document.createElement("div"); row.className = "item";
+    const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.style.width = "auto"; checkbox.checked = task.done;
+    checkbox.onchange = () => { tasks[index].done = checkbox.checked; localStorage.setItem("l-assistant-tasks", JSON.stringify(tasks)); };
+    const label = document.createElement("span"); label.textContent = task.text;
+    const del = document.createElement("button"); del.className = "danger"; del.textContent = "Sil";
+    del.onclick = () => { tasks.splice(index, 1); localStorage.setItem("l-assistant-tasks", JSON.stringify(tasks)); renderTasks(); };
+    row.append(checkbox, label, del); $("taskList").append(row);
+  });
+}
+$("taskForm").onsubmit = event => {
+  event.preventDefault(); const text = $("taskText").value.trim(); if (!text) return;
+  tasks.push({ text, done: false }); localStorage.setItem("l-assistant-tasks", JSON.stringify(tasks));
+  $("taskText").value = ""; renderTasks();
+};
+renderNotes(); renderTasks();
+
+fetch("/api/status").then(r => r.json()).then(data => {
+  $("status").textContent = data.configured ? "AI BAĞLI" : "API ANAHTARI GEREKLİ";
+  $("model").textContent = data.model + (data.configured ? " · yapılandırıldı" : " · anahtar bekleniyor");
+}).catch(() => { $("status").textContent = "SUNUCUYA ULAŞILAMIYOR"; });
+</script>
+</body>
+</html>
